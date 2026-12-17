@@ -5,7 +5,6 @@ require "rake/testtask"
 
 begin
   require "rake/extensiontask"
-  require "rb_sys"
 
   PLATFORMS = [
     "aarch64-linux-gnu",
@@ -17,17 +16,6 @@ begin
     "x86_64-linux-gnu",
     "x86_64-linux-musl"
   ].freeze
-
-  RB_SYS_PLATFORM_MAP = {
-    "aarch64-linux-gnu" => "aarch64-linux",
-    "aarch64-linux-musl" => "aarch64-linux-musl",
-    "arm-linux-gnu" => "arm-linux",
-    "arm-linux-musl" => "arm-linux-musl",
-    "arm64-darwin" => "arm64-darwin",
-    "x86_64-darwin" => "x86_64-darwin",
-    "x86_64-linux-gnu" => "x86_64-linux",
-    "x86_64-linux-musl" => "x86_64-linux-musl",
-  }.freeze
 
   RUST_TARGETS = {
     "aarch64-linux-gnu" => "aarch64-unknown-linux-gnu",
@@ -41,6 +29,19 @@ begin
     "x86-linux-gnu" => "i686-unknown-linux-gnu",
     "x86-linux-musl" => "i686-unknown-linux-musl",
   }.freeze
+
+  RUST_LINKERS = {
+    "aarch64-linux-gnu" => "aarch64-linux-gnu-gcc",
+    "aarch64-linux-musl" => "aarch64-linux-musl-gcc",
+    "arm-linux-gnu" => "arm-linux-gnueabihf-gcc",
+    "arm-linux-musl" => "arm-linux-musleabihf-gcc",
+    "arm64-darwin" => "aarch64-apple-darwin-clang",
+    "x86_64-darwin" => "x86_64-apple-darwin-clang",
+    "x86_64-linux-gnu" => "x86_64-linux-gnu-gcc",
+    "x86_64-linux-musl" => "x86_64-linux-musl-gcc",
+  }.freeze
+
+  RCD_NATIVE_RUBY = "4.1.0-preview2"
 
   Rake::ExtensionTask.new do |ext|
     ext.name = "lightningcss"
@@ -81,25 +82,20 @@ begin
 
       desc "Build the native gem for #{platform}"
       task platform => "prepare" do
-        rb_sys_platform = RB_SYS_PLATFORM_MAP.fetch(platform)
         rust_target = RUST_TARGETS.fetch(platform)
-
-        linker_env = case rust_target
-                     when /aarch64.*linux.*gnu/ then "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc"
-                     when /aarch64.*linux.*musl/ then "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-musl-gcc"
-                     when /armv7.*gnueabihf/ then "CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc"
-                     when /armv7.*musleabihf/ then "CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=arm-linux-musleabihf-gcc"
-                     else ""
-                     end
+        linker = RUST_LINKERS.fetch(platform)
+        linker_env = "CARGO_TARGET_#{rust_target.upcase.tr("-", "_")}_LINKER"
 
         RakeCompilerDock.sh(
-          "rustup target add #{rust_target} 2>/dev/null; " \
-          "export #{linker_env}; " \
+          "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | " \
+          "sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable --target #{rust_target} && " \
+          ". \"$HOME/.cargo/env\" && " \
+          "if command -v #{linker} >/dev/null; then export #{linker_env}=#{linker}; fi && " \
           "cd rust && cargo build --release --locked --target #{rust_target} && cd .. && " \
           "export RCD_PLATFORM=#{platform} && " \
-          "bundle --local && rake native:#{platform} gem RUBY_CC_VERSION='#{ENV.fetch("RUBY_CC_VERSION", nil)}'",
+          "rake native:#{platform} gem RUBY_CC_VERSION='#{ENV.fetch("RUBY_CC_VERSION", nil)}'",
           platform: platform,
-          image: "rbsys/#{rb_sys_platform}:#{RbSys::VERSION}"
+          ruby: RCD_NATIVE_RUBY
         )
       end
     end
