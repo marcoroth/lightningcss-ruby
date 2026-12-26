@@ -12,7 +12,7 @@ Gem::Specification.new do |spec|
   spec.description = "Ruby bindings for Lightning CSS, an extremely fast CSS parser, transformer, bundler, and minifier."
   spec.homepage = "https://github.com/marcoroth/lightningcss-ruby"
   spec.licenses = ["MIT", "MPL-2.0"]
-  spec.required_ruby_version = ">= 3.2.0"
+  spec.required_ruby_version = ">= 3.3.0"
   spec.require_paths = ["lib"]
 
   spec.metadata["homepage_uri"] = spec.homepage
