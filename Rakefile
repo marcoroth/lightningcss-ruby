@@ -41,7 +41,7 @@ begin
     "x86_64-linux-musl" => "x86_64-linux-musl-gcc",
   }.freeze
 
-  RCD_NATIVE_RUBY = "4.1.0-preview2"
+  RCD_NATIVE_RUBY = "4.1.0"
 
   Rake::ExtensionTask.new do |ext|
     ext.name = "lightningcss"
