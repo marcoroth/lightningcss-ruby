@@ -38,7 +38,7 @@ begin
     "arm64-darwin" => "aarch64-apple-darwin-clang",
     "x86_64-darwin" => "x86_64-apple-darwin-clang",
     "x86_64-linux-gnu" => "x86_64-linux-gnu-gcc",
-    "x86_64-linux-musl" => "x86_64-linux-musl-gcc",
+    "x86_64-linux-musl" => "x86_64-unknown-linux-musl-gcc",
   }.freeze
 
   RCD_NATIVE_RUBY = "4.1.0"
@@ -83,14 +83,13 @@ begin
       desc "Build the native gem for #{platform}"
       task platform => "prepare" do
         rust_target = RUST_TARGETS.fetch(platform)
-        linker = RUST_LINKERS.fetch(platform)
         linker_env = "CARGO_TARGET_#{rust_target.upcase.tr("-", "_")}_LINKER"
 
         RakeCompilerDock.sh(
           "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | " \
           "sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable --target #{rust_target} && " \
           ". \"$HOME/.cargo/env\" && " \
-          "if command -v #{linker} >/dev/null; then export #{linker_env}=#{linker}; fi && " \
+          "export #{linker_env}=#{RUST_LINKERS.fetch(platform)} && " \
           "cd rust && cargo build --release --locked --target #{rust_target} && cd .. && " \
           "export RCD_PLATFORM=#{platform} && " \
           "rake native:#{platform} gem RUBY_CC_VERSION='#{ENV.fetch("RUBY_CC_VERSION", nil)}'",
