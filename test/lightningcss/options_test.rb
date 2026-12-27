@@ -62,7 +62,7 @@ module LightningCSS
     end
 
     test "prints what it read" do
-      assert_equal "#<LightningCSS::Options {minify: true}>", Options.new({ minify: true }).inspect
+      assert_equal "#<LightningCSS::Options #{{ minify: true }.inspect}>", Options.new({ minify: true }).inspect
     end
 
     test "serializes in one step" do
