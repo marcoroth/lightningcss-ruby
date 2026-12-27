@@ -51,7 +51,7 @@ module LightningCSS
     end
 
     test "prints what it was built with" do
-      assert_equal "#<LightningCSS::Transformer {minify: true}>", Transformer.new(minify: true).inspect
+      assert_equal "#<LightningCSS::Transformer #{{ minify: true }.inspect}>", Transformer.new(minify: true).inspect
     end
   end
 end
