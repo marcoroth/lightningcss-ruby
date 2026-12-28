@@ -14,6 +14,7 @@ mod scope;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 use std::sync::{Arc, RwLock};
 
@@ -36,6 +37,7 @@ pub enum LightningCssErrorCode {
   Option,
   Bundle,
   Internal,
+  Panic,
 }
 
 #[repr(C)]
@@ -86,6 +88,13 @@ impl Failure {
   fn bundle(diagnostic: impl Into<Diagnostic>) -> Self {
     Self {
       code: LightningCssErrorCode::Bundle,
+      diagnostic: diagnostic.into(),
+    }
+  }
+
+  fn panic(diagnostic: impl Into<Diagnostic>) -> Self {
+    Self {
+      code: LightningCssErrorCode::Panic,
       diagnostic: diagnostic.into(),
     }
   }
@@ -397,6 +406,21 @@ fn to_result(outcome: Result<impl serde::Serialize, Failure>) -> LightningCssRes
   }
 }
 
+fn guarded(call: impl FnOnce() -> LightningCssResult) -> LightningCssResult {
+  match catch_unwind(AssertUnwindSafe(call)) {
+    Ok(result) => result,
+    Err(payload) => LightningCssResult::err(Failure::panic(panic_message(&*payload))),
+  }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+  payload
+    .downcast_ref::<&str>()
+    .map(|message| (*message).to_string())
+    .or_else(|| payload.downcast_ref::<String>().cloned())
+    .unwrap_or_else(|| "Lightning CSS panicked".to_string())
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn lightningcss_transform(
   code: *const c_char,
@@ -412,7 +436,7 @@ pub unsafe extern "C" fn lightningcss_transform(
     Err(failure) => return LightningCssResult::err(failure),
   };
 
-  to_result(transform_source(code, &options))
+  guarded(|| to_result(transform_source(code, &options)))
 }
 
 #[no_mangle]
@@ -427,7 +451,7 @@ pub unsafe extern "C" fn lightningcss_parse(code: *const c_char, options_json: *
     Err(failure) => return LightningCssResult::err(failure),
   };
 
-  to_result(parse_source(code, &options))
+  guarded(|| to_result(parse_source(code, &options)))
 }
 
 #[no_mangle]
@@ -445,7 +469,7 @@ pub unsafe extern "C" fn lightningcss_transform_style_attribute(
     Err(failure) => return LightningCssResult::err(failure),
   };
 
-  to_result(transform_attribute(code, &options))
+  guarded(|| to_result(transform_attribute(code, &options)))
 }
 
 #[no_mangle]
@@ -460,7 +484,20 @@ pub unsafe extern "C" fn lightningcss_bundle(path: *const c_char, options_json: 
     Err(failure) => return LightningCssResult::err(failure),
   };
 
-  to_result(bundle_source(path, &options))
+  guarded(|| to_result(bundle_source(path, &options)))
+}
+
+#[no_mangle]
+pub extern "C" fn lightningcss_panic_for_test() -> LightningCssResult {
+  let previous = std::panic::take_hook();
+
+  std::panic::set_hook(Box::new(|_| {}));
+
+  let result = guarded(|| panic!("a deliberate panic"));
+
+  std::panic::set_hook(previous);
+
+  result
 }
 
 #[no_mangle]

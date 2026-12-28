@@ -21,4 +21,7 @@ module LightningCSS
 
   class BundleError < Error
   end
+
+  class PanicError < Error
+  end
 end
