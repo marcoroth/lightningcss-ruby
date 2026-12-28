@@ -26,4 +26,5 @@ module LightningCSS
   class ParseError < Error; end
   class OptionError < Error; end
   class BundleError < Error; end
+  class PanicError < Error; end
 end

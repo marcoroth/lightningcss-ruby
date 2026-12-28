@@ -23,5 +23,23 @@ module LightningCSS
 
       assert_operator during, :>, 0
     end
+
+    test "keeps reading the source it was given while another thread changes it" do
+      expected = LightningCSS.transform(STYLESHEET, minify: true).code
+      source = +"" << STYLESHEET
+
+      started = Queue.new
+
+      changer = Thread.new do
+        started.pop
+        (source.bytesize - 1).step(0, -4096) { |offset| source.setbyte(offset, "@".ord) }
+      end
+
+      started << true
+      actual = LightningCSS.transform(source, minify: true).code
+      changer.join
+
+      assert_equal expected, actual
+    end
   end
 end

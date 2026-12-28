@@ -9,6 +9,7 @@ static VALUE rb_eError;
 static VALUE rb_eParseError;
 static VALUE rb_eOptionError;
 static VALUE rb_eBundleError;
+static VALUE rb_ePanicError;
 
 typedef struct LightningCssResult (*lightningcss_function)(const char *, const char *);
 
@@ -37,6 +38,7 @@ static VALUE error_class_for(enum LightningCssErrorCode code) {
     case LIGHTNING_CSS_ERROR_CODE_PARSE: return rb_eParseError;
     case LIGHTNING_CSS_ERROR_CODE_OPTION: return rb_eOptionError;
     case LIGHTNING_CSS_ERROR_CODE_BUNDLE: return rb_eBundleError;
+    case LIGHTNING_CSS_ERROR_CODE_PANIC: return rb_ePanicError;
     default: return rb_eError;
   }
 }
@@ -64,6 +66,16 @@ static VALUE unwrap(struct LightningCssResult result) {
   return value;
 }
 
+/*
+ * Returns a frozen copy-on-write view of the string, so that nobody can change its bytes while native
+ * code reads them without the GVL.
+ */
+static VALUE frozen_input(VALUE value) {
+  StringValue(value);
+
+  return rb_str_new_frozen(value);
+}
+
 static void *without_gvl(void *data) {
   struct call_arguments *arguments = (struct call_arguments *) data;
 
@@ -75,11 +87,17 @@ static void *without_gvl(void *data) {
 static VALUE call(lightningcss_function function, VALUE input, VALUE options) {
   struct call_arguments arguments;
 
+  input = frozen_input(input);
+  options = frozen_input(options);
+
   arguments.function = function;
   arguments.input = StringValueCStr(input);
   arguments.options = StringValueCStr(options);
 
   rb_thread_call_without_gvl(without_gvl, &arguments, NULL, NULL);
+
+  RB_GC_GUARD(input);
+  RB_GC_GUARD(options);
 
   return unwrap(arguments.result);
 }
@@ -108,6 +126,12 @@ static VALUE rb_bundle(VALUE self, VALUE path, VALUE options) {
   return call(lightningcss_bundle, path, options);
 }
 
+static VALUE rb_panic_for_test(VALUE self) {
+  (void) self;
+
+  return unwrap(lightningcss_panic_for_test());
+}
+
 static VALUE rb_native_version(VALUE self) {
   (void) self;
 
@@ -128,11 +152,13 @@ void Init_lightningcss(void) {
   rb_eParseError = rb_define_class_under(rb_mLightningCSS, "ParseError", rb_eError);
   rb_eOptionError = rb_define_class_under(rb_mLightningCSS, "OptionError", rb_eError);
   rb_eBundleError = rb_define_class_under(rb_mLightningCSS, "BundleError", rb_eError);
+  rb_ePanicError = rb_define_class_under(rb_mLightningCSS, "PanicError", rb_eError);
 
   rb_define_singleton_method(rb_mBackend, "parse", rb_parse, 2);
   rb_define_singleton_method(rb_mBackend, "transform", rb_transform, 2);
   rb_define_singleton_method(rb_mBackend, "transform_style_attribute", rb_transform_style_attribute, 2);
   rb_define_singleton_method(rb_mBackend, "bundle", rb_bundle, 2);
+  rb_define_singleton_method(rb_mBackend, "panic_for_test", rb_panic_for_test, 0);
   rb_define_singleton_method(rb_mBackend, "version", rb_native_version, 0);
   rb_define_singleton_method(rb_mBackend, "lightningcss_version", rb_lightningcss_version, 0);
 }

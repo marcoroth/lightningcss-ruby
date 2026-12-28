@@ -16,6 +16,9 @@ module LightningCSS
       def bundle: (String, String) -> String
 
       # : () -> String
+      def panic_for_test: () -> String
+
+      # : () -> String
       def version: () -> String
 
       # : () -> String
